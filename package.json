@@ -1,0 +1,51 @@
+{
+  "name": "dsh-dispatch-plugin",
+  "version": "1.0.0",
+  "description": "A live dispatch board that brings every DSH workspace and its tasks into one place, with running indicators and one-click access to each conversation.",
+  "license": "MIT",
+  "author": "ty13057607737",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ty13057607737/dsh-dispatch-plugin.git"
+  },
+  "homepage": "https://github.com/ty13057607737/dsh-dispatch-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/ty13057607737/dsh-dispatch-plugin/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dispatch-board",
+    "workspace",
+    "session"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

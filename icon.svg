@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <rect x="4" y="6" width="8" height="24" rx="3" fill="#3f67e8" fill-opacity="0.14" stroke="#3f67e8" stroke-width="2"/>
+  <rect x="14" y="6" width="8" height="17" rx="3" fill="#3f67e8" fill-opacity="0.14" stroke="#3f67e8" stroke-width="2"/>
+  <rect x="24" y="6" width="8" height="21" rx="3" fill="#3f67e8" fill-opacity="0.14" stroke="#3f67e8" stroke-width="2"/>
+  <circle cx="8" cy="11" r="1.6" fill="#3f67e8"/>
+  <circle cx="18" cy="11" r="1.6" fill="#f2a93b"/>
+  <circle cx="28" cy="11" r="1.6" fill="#3f67e8"/>
+  <rect x="6.5" y="16" width="3" height="1.6" rx="0.8" fill="#3f67e8" fill-opacity="0.65"/>
+  <rect x="16.5" y="16" width="3" height="1.6" rx="0.8" fill="#3f67e8" fill-opacity="0.65"/>
+  <rect x="26.5" y="16" width="3" height="1.6" rx="0.8" fill="#3f67e8" fill-opacity="0.65"/>
+  <circle cx="18" cy="18" r="1.4" fill="#f2a93b" fill-opacity="0.9"/>
+  <rect x="26.5" y="21" width="3" height="1.6" rx="0.8" fill="#3f67e8" fill-opacity="0.65"/>
+</svg>

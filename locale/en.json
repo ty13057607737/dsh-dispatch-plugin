@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Dispatch board",
+    "description": "Open the Dispatch board from the sidebar to see every workspace and its live task state, highlight workspaces with running tasks, and jump straight into any conversation. Conversations opened from the board show a “Return to dispatch board” button above the composer."
+  }
+}

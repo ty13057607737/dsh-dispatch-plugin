@@ -1,0 +1,3 @@
+- insert:
+    - id: dispatch-board
+      name: 'dsh-dispatch-plugin'
