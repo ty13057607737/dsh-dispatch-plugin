@@ -12,20 +12,30 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useEffect, useMemo, useState } = React
+    const { useEffect, useMemo, useRef, useState } = React
 
     const NS = 'dispatchBoard'
     const PANEL_ID = 'dispatch-board'
     const RETURN_ID = 'dispatch-return'
     const UNGROUPED_ID = '__dispatch_ungrouped__'
     const CLOCK_TICK_MS = 30000
+    // Same ring geometry as the native composer context meter.
+    const CONTEXT_RING_RADIUS = 5.5
+    const CONTEXT_RING_CIRCUMFERENCE = 2 * Math.PI * CONTEXT_RING_RADIUS
 
     const en = {
       'panel.title': 'Dispatch board',
       'header.title': 'Dispatch board',
-      'header.subtitle': 'See the live state of every workspace and task at a glance. Select a workspace to see all its tasks and jump straight into a conversation.',
       'header.realtime': 'Live sync',
-      'header.realtimeHint': 'Kept in step with native workspaces, sessions, and status streams',
+      'guide.open': 'View dispatch board guide',
+      'guide.title': 'Dispatch board guide',
+      'guide.note': 'Live status · Data notes',
+      'guide.overview.title': 'Live overview',
+      'guide.overview.body': 'See the live state of every workspace and task at a glance. Select a workspace to see all its tasks and jump straight into a conversation.',
+      'guide.data.title': 'Data source & scope',
+      'guide.data.body': 'Pulled live from DSH workspaces, sessions, and status streams. Tasks include archived and ungrouped items, and exclude blank or subagent sessions.',
+      'guide.counts.title': 'How counts work',
+      'guide.counts.body': 'A task can carry several status tags at once, such as Running and Awaiting approval. Per-status counts can therefore add up to more than the task total.',
       'overview.aria': 'Global task overview',
       'overview.runningLabel': 'Running now',
       'overview.runningUnit': 'tasks',
@@ -36,23 +46,22 @@ window.__ModuleLoader__.load({
       'overview.tasks': 'Total tasks',
       'overview.waiting': 'Waiting for input',
       'overview.archived': 'Archived',
+      'overview.summaryAria': 'Workspaces, total tasks, and archived tasks',
       'workspaces.eyebrow': 'Workspace overview',
       'workspaces.title': 'Workspaces',
       'workspaces.emptyTitle': 'No workspaces yet',
       'workspaces.emptyHint': 'Add or create a workspace in the sidebar; it will appear here immediately.',
-      'workspace.ordinal': 'Workspace {n}',
       'workspace.untitled': 'Untitled workspace',
       'workspace.defaultName': 'Default workspace',
       'workspace.runningBadge': '{n} running',
+      'workspace.waitingBadge': '{n} waiting',
       'workspace.idleBadge': 'Nothing running',
-      'workspace.selected': 'Selected',
       'workspace.taskUnit': 'tasks',
       'workspace.statusBreakdown': 'Task status breakdown',
-      'workspace.statusBreakdownHint': 'Status tags can overlap, so per-status counts may add up to more than the task total.',
-      'workspace.recent': 'Last activity {time}',
+      'workspace.statusBreakdownHint': 'Waiting sums approval, answer, plan-review, and other input requests. A task can still overlap other statuses, so the row total may exceed the task count.',
       'workspace.noActivity': 'No activity yet',
       'workspace.viewTasks': 'View tasks',
-      'workspace.selectAria': 'View workspace "{name}": {total} tasks, {active} running',
+      'workspace.selectAria': 'View workspace "{name}": {total} tasks, {active} running, {waiting} waiting for input',
       'actions.workspaceMenu': 'Workspace actions: {name}',
       'actions.taskMenu': 'Task actions: {title}',
       'actions.newSession': 'New session',
@@ -60,11 +69,9 @@ window.__ModuleLoader__.load({
       'actions.unpin': 'Unpin session',
       'actions.archive': 'Archive session',
       'actions.unarchive': 'Unarchive session',
-      'ungrouped.eyebrow': 'Not in a workspace',
-      'ungrouped.kicker': 'Ungrouped',
       'ungrouped.title': 'Ungrouped tasks',
       'ungrouped.description': 'These tasks still appear under Ungrouped in the sidebar and stay in sync with it.',
-      'ungrouped.selectAria': 'View ungrouped tasks: {total} tasks, {active} running',
+      'ungrouped.selectAria': 'View ungrouped tasks: {total} tasks, {active} running, {waiting} waiting for input',
       'tasks.eyebrow': 'Selected workspace',
       'tasks.title': 'Tasks',
       'tasks.context': '{name} · {n} tasks',
@@ -72,6 +79,8 @@ window.__ModuleLoader__.load({
       'tasks.emptyNoTasksHint': 'Start a conversation in this workspace from the sidebar and it will appear here automatically.',
       'task.untitled': 'Untitled task',
       'task.sessionId': 'Session ID',
+      'task.sessionIdTooltip': 'Session ID: {id}',
+      'task.contextAria': 'Context used {percent}%',
       'task.openAria': 'Open task "{title}". Current status: {status}',
       'task.open': 'Open conversation',
       'task.pinned': 'Pinned',
@@ -87,6 +96,7 @@ window.__ModuleLoader__.load({
       'status.plan-review.short': 'Plan',
       'status.interaction.label': 'Awaiting input',
       'status.interaction.short': 'Input',
+      'status.waiting.short': 'Waiting',
       'status.failed.label': 'Failed',
       'status.failed.short': 'Failed',
       'status.unread.label': 'Completed · unread',
@@ -106,17 +116,22 @@ window.__ModuleLoader__.load({
       'loading.hint': 'Waiting for the workspace and task lists.',
       'loading.errorTitle': 'Live data is temporarily unavailable',
       'loading.errorHint': 'Refresh the page or reopen the dispatch board in a moment.',
-      'footer.source': 'Live from DSH workspace, session, and status streams. Tasks include archived and ungrouped items, and exclude blank or subagent sessions.',
-      'footer.statusNote': 'Status tags can overlap (for example, Running and Awaiting approval may appear together), so per-status counts may add up to more than the task total.',
       'return.label': 'Return to dispatch board',
     }
 
     const zh = {
       'panel.title': '调度台',
       'header.title': '调度台',
-      'header.subtitle': '一眼看清每个工作区与任务的实时状态。选中工作区后，查看其中全部任务，并可直接进入对话。',
       'header.realtime': '实时同步',
-      'header.realtimeHint': '与原生工作区、会话及状态流保持一致',
+      'guide.open': '查看调度台指南',
+      'guide.title': '调度台指南',
+      'guide.note': '实时状态 · 数据口径',
+      'guide.overview.title': '实时总览',
+      'guide.overview.body': '每个工作区与任务的实时状态一目了然；选中工作区，\n即可查看其中全部任务并直接进入对话。',
+      'guide.data.title': '数据来源与范围',
+      'guide.data.body': '数据实时来自 DSH 的工作区、会话与状态流。\n任务包含已归档项和未分组任务，不含空白会话和子会话。',
+      'guide.counts.title': '状态计数说明',
+      'guide.counts.body': '同一任务可叠加多个状态标签，例如同时显示「运行中」与「等待审批」，\n因此各状态数量之和可能大于任务总数。',
       'overview.aria': '全局任务概览',
       'overview.runningLabel': '当前正在运行',
       'overview.runningUnit': '个任务',
@@ -127,23 +142,22 @@ window.__ModuleLoader__.load({
       'overview.tasks': '任务总数',
       'overview.waiting': '等待交互',
       'overview.archived': '已归档',
+      'overview.summaryAria': '工作区、任务总数与已归档任务汇总',
       'workspaces.eyebrow': '工作区总览',
       'workspaces.title': '工作区',
       'workspaces.emptyTitle': '还没有工作区',
       'workspaces.emptyHint': '请先在左侧添加或创建工作区，添加后会立即显示在这里。',
-      'workspace.ordinal': '工作区 {n}',
       'workspace.untitled': '未命名工作区',
       'workspace.defaultName': '默认工作区',
       'workspace.runningBadge': '{n} 个运行中',
+      'workspace.waitingBadge': '{n} 个待交互',
       'workspace.idleBadge': '暂无运行中',
-      'workspace.selected': '已选中',
       'workspace.taskUnit': '个任务',
       'workspace.statusBreakdown': '任务状态分布',
-      'workspace.statusBreakdownHint': '同一任务可同时带有多个状态标签，所以各状态数量之和可能大于任务总数。',
-      'workspace.recent': '最近活动 {time}',
+      'workspace.statusBreakdownHint': '「待交互」为待审批、待回答、待确认与兜底待交互之和。同一任务仍可同时计入运行中等其它状态，所以各栏数量之和可能大于任务总数。',
       'workspace.noActivity': '暂无活动',
       'workspace.viewTasks': '查看任务',
-      'workspace.selectAria': '查看工作区“{name}”：共 {total} 个任务，{active} 个运行中',
+      'workspace.selectAria': '查看工作区“{name}”：共 {total} 个任务，{active} 个运行中，{waiting} 个待交互',
       'actions.workspaceMenu': '工作区操作：{name}',
       'actions.taskMenu': '任务操作：{title}',
       'actions.newSession': '新会话',
@@ -151,11 +165,9 @@ window.__ModuleLoader__.load({
       'actions.unpin': '取消置顶',
       'actions.archive': '归档会话',
       'actions.unarchive': '取消归档',
-      'ungrouped.eyebrow': '不属于任何工作区',
-      'ungrouped.kicker': '未分组',
       'ungrouped.title': '未分组任务',
       'ungrouped.description': '这些任务仍在左侧「未分组」中，和原生列表保持同步。',
-      'ungrouped.selectAria': '查看未分组任务：共 {total} 个任务，{active} 个运行中',
+      'ungrouped.selectAria': '查看未分组任务：共 {total} 个任务，{active} 个运行中，{waiting} 个待交互',
       'tasks.eyebrow': '所选工作区',
       'tasks.title': '任务',
       'tasks.context': '{name} · 共 {n} 个任务',
@@ -163,6 +175,8 @@ window.__ModuleLoader__.load({
       'tasks.emptyNoTasksHint': '在左侧这个工作区下新建对话后，任务会自动出现在这里。',
       'task.untitled': '未命名任务',
       'task.sessionId': '会话 ID',
+      'task.sessionIdTooltip': '会话 ID：{id}',
+      'task.contextAria': '上下文已用 {percent}%',
       'task.openAria': '打开任务“{title}”，当前状态：{status}',
       'task.open': '进入对话',
       'task.pinned': '已置顶',
@@ -178,6 +192,7 @@ window.__ModuleLoader__.load({
       'status.plan-review.short': '待确认',
       'status.interaction.label': '等待交互',
       'status.interaction.short': '待交互',
+      'status.waiting.short': '待交互',
       'status.failed.label': '执行失败',
       'status.failed.short': '失败',
       'status.unread.label': '已完成 · 未读',
@@ -197,8 +212,6 @@ window.__ModuleLoader__.load({
       'loading.hint': '正在等待工作区与任务列表。',
       'loading.errorTitle': '实时数据暂时不可用',
       'loading.errorHint': '请刷新页面，或稍后重新打开调度台。',
-      'footer.source': '数据实时来自 DSH 的工作区、会话与状态流。任务包含已归档项和未分组任务，不含空白会话和子会话。',
-      'footer.statusNote': '状态标签可以叠加（例如同一任务可同时显示“运行中”和“等待审批”），所以各状态数量之和可能大于任务总数。',
       'return.label': '返回调度台',
     }
 
@@ -208,7 +221,7 @@ window.__ModuleLoader__.load({
       approval: { label: 'status.approval.label', short: 'status.approval.short', tone: 'warning', active: true },
       question: { label: 'status.question.label', short: 'status.question.short', tone: 'warning', active: true },
       'plan-review': { label: 'status.plan-review.label', short: 'status.plan-review.short', tone: 'warning', active: true },
-      interaction: { label: 'status.interaction.label', short: 'status.interaction.short', tone: 'warning', active: true },
+      interaction: { label: 'status.interaction.label', short: 'status.waiting.short', tone: 'warning', active: true },
       failed: { label: 'status.failed.label', short: 'status.failed.short', tone: 'danger', active: false },
       unread: { label: 'status.unread.label', short: 'status.unread.short', tone: 'unread', active: false },
       idle: { label: 'status.idle.label', short: 'status.idle.short', tone: 'success', active: false },
@@ -216,7 +229,7 @@ window.__ModuleLoader__.load({
     }
 
     const STATUS_KEYS = Object.keys(STATUS)
-    const CARD_STATUS_KEYS = ['running', 'approval', 'question', 'plan-review', 'interaction', 'failed', 'unread', 'idle', 'archived']
+    const WORKSPACE_STATUS_KEYS = ['running', 'waiting', 'failed', 'unread', 'idle', 'archived']
     const WAITING_KEYS = ['approval', 'question', 'plan-review', 'interaction']
 
     const THEME_VARS = `
@@ -231,6 +244,7 @@ window.__ModuleLoader__.load({
       --sd-text-2: var(--dsw-alias-label-secondary, #5d6678);
       --sd-text-3: var(--dsw-alias-label-tertiary, #8a93a4);
       --sd-success: var(--dsw-alias-state-success-primary, #2b9a45);
+      --sd-done: color-mix(in srgb, var(--sd-success) 54%, var(--sd-text-2));
       --sd-warning: var(--dsw-alias-state-warn-primary, #c27a00);
       --sd-danger: var(--dsw-alias-state-error-primary, #d2443a);
       --sd-idle: var(--dsw-alias-state-idle-primary, #8992a1);
@@ -240,9 +254,11 @@ window.__ModuleLoader__.load({
     `
 
     const CSS = `
+      @property --sd-ws-ring-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
       .sd-root {
         ${THEME_VARS}
         box-sizing: border-box;
+        container-type: inline-size;
         height: 100%;
         overflow-y: auto;
         overflow-x: hidden;
@@ -257,37 +273,182 @@ window.__ModuleLoader__.load({
       .sd-root *, .sd-root *::before, .sd-root *::after { box-sizing: border-box; }
       .sd-root button { font: inherit; }
       .sd-shell { width: 100%; margin: 0 auto; padding: 18px 40px 48px; }
-      .sd-hero { position: relative; isolation: isolate; display: flex; min-width: 0; flex-direction: column; }
+      .sd-hero { position: relative; z-index: 20; isolation: isolate; display: flex; min-width: 0; flex-direction: column; }
       .sd-hero::before { content: ''; position: absolute; z-index: -1; left: -32px; top: -24px; width: min(840px, 92%); height: 190px; pointer-events: none; background: radial-gradient(ellipse at 22% 44%, color-mix(in srgb, var(--sd-surface) 72%, transparent) 0%, transparent 68%); filter: blur(12px); }
-      .sd-hero-copy { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 10px; }
-      .sd-title { position: relative; margin: 0 0 0 -16px; padding-left: 16px; color: var(--sd-text); font-size: clamp(30px, 2.45vw, 38px); font-weight: 780; line-height: 1.08; letter-spacing: -0.03em; }
-      .sd-title::before { content: ''; position: absolute; left: 0; top: 50%; width: 4px; height: 0.82em; transform: translateY(-50%); border-radius: 999px; background: linear-gradient(180deg, var(--sd-accent-ink) 0%, color-mix(in srgb, var(--sd-accent-ink) 32%, var(--sd-success)) 100%); box-shadow: 0 0 15px color-mix(in srgb, var(--sd-accent-ink) 45%, transparent); }
-      .sd-lead { max-width: 760px; margin: 0; color: var(--sd-text-2); font-size: 13.5px; line-height: 1.68; letter-spacing: 0.005em; text-shadow: 0 1px 10px color-mix(in srgb, var(--sd-surface) 85%, transparent); }
-      .sd-sync {
+      .sd-sync-slot { position: relative; display: flex; flex: 0 0 260px; width: 260px; min-height: 86px; }
+      .sd-sync-card {
         position: relative;
         overflow: hidden;
-        flex: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        max-width: 100%;
-        padding: 5px 12px 5px 7px;
-        border: 1px solid color-mix(in srgb, var(--sd-success) 34%, var(--sd-border));
-        border-radius: 999px;
-        background: color-mix(in srgb, var(--sd-success) 6%, color-mix(in srgb, var(--sd-surface) 74%, transparent));
-        box-shadow: 0 4px 18px color-mix(in srgb, var(--sd-text) 9%, transparent), inset 0 1px 0 color-mix(in srgb, var(--sd-surface) 52%, transparent);
-        backdrop-filter: blur(10px) saturate(120%);
-        animation: sd-sync-glow 2.6s ease-in-out infinite;
+        display: flex;
+        flex: 1 1 auto;
+        width: 100%;
+        min-width: 0;
+        min-height: 86px;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 4px;
+        padding: 10px 14px;
+        border: 1px solid color-mix(in srgb, var(--sd-success) 38%, var(--sd-border));
+        border-radius: 14px;
+        background: radial-gradient(120px 82px at 90% 10%, color-mix(in srgb, var(--sd-success) 15%, transparent) 0%, transparent 74%), linear-gradient(135deg, color-mix(in srgb, var(--sd-success) 13%, var(--sd-surface)) 0%, color-mix(in srgb, var(--sd-success) 5%, var(--sd-surface)) 100%);
+        box-shadow: 0 6px 22px color-mix(in srgb, var(--sd-success) 14%, transparent), 0 2px 8px color-mix(in srgb, var(--sd-text) 8%, transparent), inset 0 1px 0 color-mix(in srgb, var(--sd-surface) 48%, transparent);
+        animation: sd-sync-glow 3.2s ease-in-out infinite;
       }
-      .sd-sync::after { content: ''; position: absolute; z-index: 0; top: 0; bottom: 0; left: 0; width: 46%; pointer-events: none; background: linear-gradient(100deg, transparent 0%, color-mix(in srgb, var(--sd-success) 26%, transparent) 50%, transparent 100%); animation: sd-sheen 2.8s ease-in-out infinite; }
-      .sd-sync > * { position: relative; z-index: 1; }
-      .sd-sync-mark { position: relative; display: grid; width: 20px; height: 20px; flex: none; place-items: center; border-radius: 50%; color: var(--sd-success); background: color-mix(in srgb, var(--sd-success) 14%, transparent); }
+      .sd-sync-card::after { content: ''; position: absolute; z-index: 0; top: 0; bottom: 0; left: 0; width: 58%; pointer-events: none; background: linear-gradient(100deg, transparent 0%, color-mix(in srgb, var(--sd-success) 22%, transparent) 50%, transparent 100%); animation: sd-sheen 3.2s ease-in-out infinite; }
+      .sd-sync-card > * { position: relative; z-index: 1; }
+      .sd-sync-head { display: flex; align-items: center; gap: 6px; min-width: 0; padding-right: 30px; white-space: nowrap; }
+      .sd-sync-mark { position: relative; display: grid; width: 20px; height: 20px; flex: none; place-items: center; border-radius: 50%; color: var(--sd-success); background: color-mix(in srgb, var(--sd-success) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sd-success) 18%, transparent); }
       .sd-sync-mark::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px color-mix(in srgb, var(--sd-success) 65%, transparent); animation: sd-sync-beat 1.6s ease-in-out infinite; }
       .sd-sync-mark::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border: 1.5px solid currentColor; border-radius: 50%; opacity: 0; animation: sd-sync-ping 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
-      .sd-sync-text { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; min-width: 0; }
-      .sd-sync-text strong { color: var(--sd-text); font-size: 11.5px; font-weight: 680; line-height: 1.35; letter-spacing: 0.015em; white-space: nowrap; }
-      .sd-sync-text span { padding-left: 9px; border-left: 1px solid color-mix(in srgb, var(--sd-success) 30%, var(--sd-border-strong)); color: var(--sd-text-2); font-size: 11px; line-height: 1.38; }
-      .sd-overview { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; width: fit-content; max-width: 100%; margin-top: 16px; }
+      .sd-sync-brand { color: var(--sd-text); font-size: 15px; font-weight: 720; line-height: 1.35; letter-spacing: 0.015em; white-space: nowrap; }
+      .sd-sync-divider { width: 1px; height: 12px; flex: none; background: color-mix(in srgb, var(--sd-success) 36%, var(--sd-border-strong)); }
+      .sd-sync-live { color: var(--sd-success); font-size: 11px; font-weight: 600; line-height: 1.4; letter-spacing: 0.02em; white-space: nowrap; }
+      .sd-sync-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; min-width: 0; }
+      .sd-sync-metric { --sd-sync-metric-color: var(--sd-text); position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 1px; text-align: center; }
+      .sd-sync-metric + .sd-sync-metric::before { content: ''; position: absolute; left: 0; top: 1px; bottom: 1px; width: 1px; pointer-events: none; background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--sd-success) 25%, var(--sd-border-strong)) 14%, color-mix(in srgb, var(--sd-success) 25%, var(--sd-border-strong)) 86%, transparent 100%); }
+      .sd-sync-metric-label { display: block; max-width: 100%; color: var(--sd-text-2); font-size: 10px; font-weight: 500; line-height: 1.35; letter-spacing: 0.015em; white-space: nowrap; }
+      .sd-sync-metric-value { display: block; color: var(--sd-sync-metric-color); font-size: 20px; font-weight: 750; line-height: 1.04; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .sd-sync-metric[data-tone="workspaces"] { --sd-sync-metric-color: color-mix(in srgb, var(--sd-accent-ink) 72%, var(--sd-text)); }
+      .sd-sync-metric[data-tone="workspaces"] .sd-sync-metric-value { text-shadow: 0 0 16px color-mix(in srgb, var(--sd-accent-ink) 24%, transparent); }
+      .sd-sync-metric[data-tone="tasks"] .sd-sync-metric-value { text-shadow: 0 0 16px color-mix(in srgb, var(--sd-text) 14%, transparent); }
+      .sd-sync-metric[data-tone="archived"] { --sd-sync-metric-color: color-mix(in srgb, var(--sd-text-2) 76%, var(--sd-text)); }
+      .sd-help { display: block; width: 0; height: 0; flex: none; }
+      .sd-help::before { content: ''; position: absolute; z-index: 5; top: 11px; right: 15px; width: 24px; height: 75px; pointer-events: none; }
+      .sd-help.is-open::before { pointer-events: auto; }
+      .sd-help-trigger {
+        position: absolute;
+        top: 11px;
+        right: 15px;
+        z-index: 8;
+        isolation: isolate;
+        display: grid;
+        width: 24px;
+        height: 24px;
+        flex: none;
+        place-items: center;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        color: var(--sd-accent-ink);
+        background: transparent;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      .sd-help-trigger:focus-visible { outline: 2px solid var(--sd-accent-ink); outline-offset: 3px; }
+      .sd-help-trigger::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: -4px;
+        border-radius: 50%;
+        pointer-events: none;
+        background: radial-gradient(circle, color-mix(in srgb, var(--sd-accent-ink) 48%, transparent) 0%, color-mix(in srgb, var(--sd-success) 26%, transparent) 44%, transparent 72%);
+        filter: blur(6px);
+        opacity: 0.5;
+        animation: sd-help-breathe 3.4s ease-in-out infinite;
+        transition: opacity 260ms ease, filter 260ms ease;
+      }
+      .sd-help-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        padding: 1.4px;
+        pointer-events: none;
+        background: conic-gradient(from 0deg, color-mix(in srgb, var(--sd-accent-ink) 24%, transparent) 0%, var(--sd-accent-ink) 22%, color-mix(in srgb, var(--sd-success) 86%, #ffffff) 44%, color-mix(in srgb, var(--sd-success) 26%, transparent) 62%, color-mix(in srgb, var(--sd-accent-ink) 24%, transparent) 100%);
+        -webkit-mask: linear-gradient(#000000 0 0) content-box, linear-gradient(#000000 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#000000 0 0) content-box, linear-gradient(#000000 0 0);
+        mask-composite: exclude;
+        animation: sd-help-spin 6.4s linear infinite;
+      }
+      .sd-help-core {
+        position: absolute;
+        z-index: 1;
+        inset: 1.6px;
+        display: grid;
+        overflow: hidden;
+        border-radius: 50%;
+        place-items: center;
+        color: var(--sd-accent-ink);
+        background: radial-gradient(circle at 32% 24%, color-mix(in srgb, var(--sd-surface) 82%, #ffffff) 0%, transparent 48%), linear-gradient(150deg, color-mix(in srgb, var(--sd-accent-ink) 24%, var(--sd-surface)) 0%, color-mix(in srgb, var(--sd-success) 15%, var(--sd-surface)) 100%);
+        box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 42%, transparent), inset 0 -3px 6px color-mix(in srgb, var(--sd-accent-ink) 22%, transparent), 0 3px 9px color-mix(in srgb, var(--sd-text) 18%, transparent);
+        transition: color 220ms ease, box-shadow 260ms ease, transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      .sd-help-core::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        pointer-events: none;
+        background: linear-gradient(145deg, color-mix(in srgb, var(--sd-accent-ink) 84%, #ffffff) 0%, color-mix(in srgb, var(--sd-success) 56%, var(--sd-accent-ink)) 100%);
+        opacity: 0;
+        transition: opacity 240ms ease;
+      }
+      .sd-help-glyph { position: relative; z-index: 1; display: block; overflow: visible; filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--sd-text) 22%, transparent)); transform-origin: 50% 50%; }
+      .sd-help-sheen { position: absolute; z-index: 2; inset: 1.6px; overflow: hidden; border-radius: 50%; pointer-events: none; }
+      .sd-help-sheen::after { content: ''; position: absolute; top: -25%; bottom: -25%; left: -60%; width: 46%; opacity: 0; background: linear-gradient(100deg, transparent 0%, color-mix(in srgb, #ffffff 72%, transparent) 50%, transparent 100%); transform: skewX(-22deg) translateX(0); }
+      .sd-help-orbit { position: absolute; z-index: 3; inset: 0; border-radius: 50%; pointer-events: none; animation: sd-help-spin 5.8s linear infinite; }
+      .sd-help-orbit::before { content: ''; position: absolute; top: 0; left: 50%; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: color-mix(in srgb, var(--sd-success) 58%, #ffffff); box-shadow: 0 0 6px color-mix(in srgb, var(--sd-success) 90%, transparent), 0 0 2px color-mix(in srgb, #ffffff 80%, transparent); }
+      .sd-help.is-open .sd-help-trigger, .sd-help-trigger:hover { transform: translateY(-1px) scale(1.08); }
+      .sd-help.is-open .sd-help-trigger::before, .sd-help-trigger:hover::before { opacity: 0.95; filter: blur(7px); }
+      .sd-help.is-open .sd-help-core, .sd-help-trigger:hover .sd-help-core { color: #ffffff; box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 58%, transparent), inset 0 -2px 5px color-mix(in srgb, #000000 22%, transparent), 0 0 0 1px color-mix(in srgb, var(--sd-success) 30%, transparent), 0 0 18px color-mix(in srgb, var(--sd-accent-ink) 48%, transparent); transform: scale(1.03); }
+      .sd-help.is-open .sd-help-core::after, .sd-help-trigger:hover .sd-help-core::after { opacity: 1; }
+      .sd-help.is-open .sd-help-glyph { animation: sd-help-wiggle 680ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+      .sd-help.is-open .sd-help-sheen::after { animation: sd-help-sheen 820ms cubic-bezier(0.22, 0.8, 0.36, 1) 80ms both; }
+      .sd-help-pop {
+        position: absolute;
+        z-index: 40;
+        left: 0;
+        top: 100%;
+        width: min(464px, calc(100cqw - 80px));
+        padding-top: 10px;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: translateY(-8px) scale(0.98);
+        transform-origin: 234px 0;
+        transition: opacity 160ms ease, transform 200ms ease, visibility 0s linear 220ms;
+      }
+      .sd-help-pop[data-open="true"] {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translateY(0) scale(1);
+        transition: opacity 200ms ease, transform 280ms cubic-bezier(0.22, 1.15, 0.36, 1), visibility 0s linear 0s;
+      }
+      .sd-help-card {
+        position: relative;
+        overflow: hidden;
+        padding: 14px 16px 15px;
+        border: 1px solid var(--sd-border-strong);
+        border-radius: 15px;
+        color: var(--sd-text);
+        background-color: var(--sd-surface);
+        background-image: radial-gradient(360px 160px at 100% 0%, color-mix(in srgb, var(--sd-accent-ink) 11%, transparent) 0%, transparent 72%), linear-gradient(155deg, color-mix(in srgb, var(--sd-success) 6%, transparent) 0%, transparent 46%);
+        box-shadow: 0 9px 22px color-mix(in srgb, var(--sd-text) 8%, transparent), 0 24px 48px -20px color-mix(in srgb, var(--sd-text) 34%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff 12%, transparent);
+        transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+      }
+      .sd-help-pop[data-open="true"] .sd-help-card { transform: translateY(-1px); }
+      .sd-help-pop:hover .sd-help-card {
+        transform: translateY(-2px);
+        border-color: color-mix(in srgb, var(--sd-accent-ink) 34%, var(--sd-border-strong));
+        box-shadow: 0 12px 28px color-mix(in srgb, var(--sd-text) 10%, transparent), 0 28px 54px -20px color-mix(in srgb, var(--sd-text) 38%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff 15%, transparent);
+      }
+      .sd-help-head { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; padding-bottom: 10px; border-bottom: 1px solid var(--sd-border); }
+      .sd-help-head-mark { width: 3px; height: 15px; flex: none; border-radius: 999px; background: linear-gradient(180deg, var(--sd-accent-ink) 0%, var(--sd-success) 100%); box-shadow: 0 0 9px color-mix(in srgb, var(--sd-accent-ink) 48%, transparent); }
+      .sd-help-head-title { color: var(--sd-text); font-size: 13px; font-weight: 720; line-height: 1.4; letter-spacing: 0.015em; }
+      .sd-help-head-note { margin-left: auto; color: var(--sd-text-3); font-size: 10px; line-height: 1.4; letter-spacing: 0.045em; white-space: nowrap; }
+      .sd-help-item { --sd-help-tone: var(--sd-accent-ink); display: flex; align-items: flex-start; gap: 10px; }
+      .sd-help-item[data-tone="success"] { --sd-help-tone: var(--sd-success); }
+      .sd-help-item[data-tone="warning"] { --sd-help-tone: var(--sd-warning); }
+      .sd-help-item + .sd-help-item { margin-top: 10px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--sd-border) 76%, transparent); }
+      .sd-help-item-icon { display: grid; width: 27px; height: 27px; flex: none; margin-top: 1px; place-items: center; border: 1px solid color-mix(in srgb, var(--sd-help-tone) 28%, var(--sd-border)); border-radius: 9px; color: color-mix(in srgb, var(--sd-help-tone) 80%, var(--sd-text)); background: color-mix(in srgb, var(--sd-help-tone) 11%, var(--sd-surface)); box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 12%, transparent); }
+      .sd-help-item-copy { min-width: 0; flex: 1 1 auto; }
+      .sd-help-item-title { display: block; color: var(--sd-text); font-size: 12px; font-weight: 700; line-height: 1.5; letter-spacing: 0.015em; }
+      .sd-help-item-body { margin: 2px 0 0; color: var(--sd-text-2); font-size: 11.5px; line-height: 1.68; letter-spacing: 0.005em; text-wrap: pretty; }
+      .sd-help-item-phrase { display: inline-block; }
+      .sd-overview { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; width: fit-content; max-width: 100%; margin-top: 0; }
       .sd-pulse-card {
         --sd-pulse-tone: var(--sd-running);
         position: relative;
@@ -298,7 +459,8 @@ window.__ModuleLoader__.load({
         min-width: 0;
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas: "label orb" "number note";
-        align-items: center;
+        align-items: start;
+        align-content: space-between;
         column-gap: 10px;
         row-gap: 1px;
         min-height: 86px;
@@ -325,7 +487,7 @@ window.__ModuleLoader__.load({
         animation: sd-sheen 3.2s ease-in-out infinite;
       }
       .sd-pulse-top { display: contents; }
-      .sd-pulse-label { position: relative; z-index: 1; grid-area: label; align-self: end; color: var(--sd-text-2); font-size: 11px; font-weight: 650; letter-spacing: 0.02em; line-height: 1.4; }
+      .sd-pulse-label { position: relative; z-index: 1; grid-area: label; align-self: start; color: var(--sd-text-2); font-size: 11px; font-weight: 650; letter-spacing: 0.02em; line-height: 1.4; }
       .sd-pulse-card.is-live .sd-pulse-label { color: var(--sd-pulse-tone); font-weight: 700; }
       .sd-pulse-orb { grid-area: orb; justify-self: end; position: relative; z-index: 1; display: grid; width: 24px; height: 24px; flex: none; place-items: center; border: 1px solid var(--sd-border); border-radius: 50%; color: var(--sd-idle); background: var(--sd-surface); }
       .sd-pulse-orb::before { content: ''; position: absolute; inset: 3px; border: 1px solid currentColor; border-top-color: transparent; border-radius: 50%; opacity: 0.45; }
@@ -339,11 +501,6 @@ window.__ModuleLoader__.load({
       .sd-pulse-card:not(.is-live) .sd-pulse-number strong { color: var(--sd-text-2); }
       .sd-pulse-unit { color: var(--sd-text-2); font-size: 11px; }
       .sd-pulse-note { position: relative; z-index: 1; grid-area: note; align-self: end; justify-self: end; max-width: 150px; margin-top: 0; color: var(--sd-text-2); font-size: 10.5px; line-height: 1.45; text-align: right; }
-      .sd-metric { display: flex; flex: 0 0 260px; width: 260px; min-width: 0; min-height: 86px; flex-direction: column; justify-content: space-between; gap: 4px; padding: 10px 12px; border: 1px solid var(--sd-border); border-radius: 13px; background: color-mix(in srgb, var(--sd-surface-2) 86%, transparent); }
-      .sd-metric-label { color: var(--sd-text-2); font-size: 10.5px; line-height: 1.4; }
-      .sd-metric-value { color: var(--sd-text); font-size: 22px; font-weight: 720; line-height: 1.08; font-variant-numeric: tabular-nums; }
-      .sd-metric[data-tone="waiting"] .sd-metric-value { color: var(--sd-warning); }
-      .sd-metric[data-tone="completed"] .sd-metric-value { color: var(--sd-success); }
       .sd-section { margin-top: 17px; }
       .sd-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 8px; }
       .sd-eyebrow { margin: 0; color: var(--sd-text-3); font-size: 9.5px; font-weight: 700; letter-spacing: 0.12em; line-height: 1.4; text-transform: uppercase; }
@@ -381,51 +538,59 @@ window.__ModuleLoader__.load({
         animation: sd-sheen 3.2s ease-in-out infinite;
       }
       .sd-ws-card.is-selected {
-        background-color: var(--sd-surface);
-        background-image: linear-gradient(145deg, color-mix(in srgb, var(--sd-selected) 11%, var(--sd-surface)) 0%, var(--sd-surface) 68%);
-        box-shadow: 0 10px 26px color-mix(in srgb, var(--sd-selected) 19%, transparent);
+        border-color: color-mix(in srgb, var(--sd-selected) 44%, var(--sd-text));
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--sd-selected) 30%, transparent), 0 0 18px color-mix(in srgb, var(--sd-selected) 28%, transparent), 0 10px 26px color-mix(in srgb, var(--sd-selected) 20%, transparent);
+      }
+      .sd-ws-card.is-selected::before {
+        content: '';
+        position: absolute;
+        z-index: 5;
+        inset: 0;
+        padding: 2px;
+        border-radius: 14px;
+        pointer-events: none;
+        background: conic-gradient(from var(--sd-ws-ring-angle), #4cc9ff 0deg, #2f8cff 38deg, #7ee7ff 78deg, #5a7cff 118deg, #a78bfa 160deg, #4cc9ff 202deg, #2563eb 244deg, #7dd3fc 286deg, #818cf8 326deg, #4cc9ff 360deg);
+        -webkit-mask: linear-gradient(#000000 0 0) content-box, linear-gradient(#000000 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#000000 0 0) content-box, linear-gradient(#000000 0 0);
+        mask-composite: exclude;
+        animation: sd-ws-border-flow 2.8s linear infinite;
       }
       .sd-ws-card.is-selected.is-running {
-        background-color: var(--sd-surface);
-        background-image: linear-gradient(145deg, color-mix(in srgb, var(--sd-running) 11%, var(--sd-surface)) 0%, color-mix(in srgb, var(--sd-selected) 9%, var(--sd-surface)) 58%, var(--sd-surface) 100%);
-        box-shadow: 0 8px 24px color-mix(in srgb, var(--sd-running) 25%, transparent), 0 10px 26px color-mix(in srgb, var(--sd-selected) 18%, transparent);
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--sd-selected) 30%, transparent), 0 0 18px color-mix(in srgb, var(--sd-selected) 28%, transparent), 0 8px 24px color-mix(in srgb, var(--sd-running) 25%, transparent), 0 10px 26px color-mix(in srgb, var(--sd-selected) 18%, transparent);
       }
       .sd-ws-hit { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; appearance: none; background: transparent; cursor: pointer; }
       .sd-ws-hit::-moz-focus-inner { border: 0; }
       .sd-ws-hit:focus-visible { outline: 2px solid var(--sd-brand); outline-offset: 2px; }
       .sd-ws-content { position: relative; z-index: 2; display: flex; height: 100%; flex-direction: column; padding: 11px 12px 10px; pointer-events: none; }
-      .sd-ws-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 22px; }
-      .sd-ws-mark { display: grid; width: 23px; height: 23px; flex: none; place-items: center; border-radius: 7px; color: var(--sd-accent-ink); background: color-mix(in srgb, var(--sd-brand) 11%, transparent); }
-      .sd-ws-ord { min-width: 0; flex: 1 1 auto; color: var(--sd-text-3); font-size: 9.5px; font-weight: 650; letter-spacing: 0.045em; line-height: 1.4; white-space: nowrap; }
-      .sd-ws-flags { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; margin-left: auto; }
-      .sd-running-badge, .sd-selected-badge, .sd-quiet-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border: 1px solid var(--sd-border); border-radius: 999px; font-size: 10px; font-weight: 650; line-height: 1.4; white-space: nowrap; }
+      .sd-ws-top { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; min-height: 22px; margin-top: 6px; }
+      .sd-ws-flags { display: flex; flex: 1 1 0; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; min-width: 0; margin-left: auto; }
+      .sd-ws-flags > * { flex: none; }
+      .sd-running-badge, .sd-waiting-badge, .sd-quiet-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border: 1px solid var(--sd-border); border-radius: 999px; font-size: 10px; font-weight: 650; line-height: 1.4; white-space: nowrap; }
       .sd-running-badge { border-color: var(--sd-running); color: #ffffff; background: var(--sd-running); box-shadow: 0 2px 12px color-mix(in srgb, var(--sd-running) 38%, transparent); font-weight: 700; }
+      .sd-waiting-badge { border-color: color-mix(in srgb, var(--sd-warning) 34%, var(--sd-border)); color: color-mix(in srgb, var(--sd-warning) 78%, var(--sd-text)); background: color-mix(in srgb, var(--sd-warning) 11%, var(--sd-surface)); box-shadow: 0 2px 10px color-mix(in srgb, var(--sd-warning) 18%, transparent); font-weight: 700; }
+      .sd-waiting-badge::before { content: ''; width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; box-shadow: 0 0 7px color-mix(in srgb, var(--sd-warning) 55%, transparent); animation: sd-sync-beat 1.6s ease-in-out infinite; }
       .sd-spinner { display: inline-block; width: 10px; height: 10px; flex: none; border: 1.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; border-radius: 50%; animation: sd-spin 0.9s linear infinite; }
-      .sd-selected-badge { border-color: var(--sd-selected); color: var(--sd-selected); background: color-mix(in srgb, var(--sd-selected) 14%, var(--sd-surface)); box-shadow: 0 2px 10px color-mix(in srgb, var(--sd-selected) 24%, transparent); font-weight: 700; }
       .sd-quiet-badge { color: var(--sd-text-3); background: var(--sd-surface-2); }
-      .sd-ws-title { min-width: 0; max-width: 100%; margin: 7px 0 0; overflow: hidden; color: var(--sd-text); font-size: 15px; font-weight: 400; line-height: 1.4; letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
-      .sd-ws-path { display: flex; align-items: flex-start; gap: 4px; min-width: 0; max-width: 100%; margin: 3px 0 0; overflow: hidden; color: var(--sd-text-3); font-size: 10.5px; line-height: 1.45; white-space: nowrap; }
-      .sd-ws-path svg { flex: none; margin-top: 2px; }
-      .sd-ws-path span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .sd-ws-title { min-width: 0; max-width: 100%; margin: 0; overflow: hidden; color: var(--sd-text); font-size: 15px; font-weight: 400; line-height: 1.4; letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
       .sd-ws-divider { height: 1px; margin: 7px 0 6px; background: var(--sd-border); }
       .sd-ws-total { display: flex; align-items: baseline; gap: 3px; color: var(--sd-text-2); font-size: 11px; line-height: 1.2; }
       .sd-ws-total strong { color: var(--sd-text); font-size: 20px; font-weight: 740; letter-spacing: -0.025em; line-height: 1; font-variant-numeric: tabular-nums; }
       .sd-ws-total span { color: var(--sd-text-2); }
-      .sd-ws-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 7px; margin-top: 7px; padding: 6px 8px 5px; border: 1px solid var(--sd-border); border-radius: 8px; background: color-mix(in srgb, var(--sd-surface-2) 62%, transparent); }
-      .sd-ws-stat { --sd-stat-color: var(--sd-idle); display: flex; align-items: baseline; justify-content: space-between; gap: 2px; min-width: 0; min-height: 15px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--sd-text-2); font-size: 10px; line-height: 1.45; white-space: nowrap; }
+      .sd-ws-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 16px; margin-top: 7px; padding: 6px 10px 5px; border: 1px solid var(--sd-border); border-radius: 8px; background: color-mix(in srgb, var(--sd-surface-2) 62%, transparent); }
+      .sd-ws-stat { --sd-stat-color: var(--sd-idle); display: grid; grid-template-columns: minmax(3em, max-content) auto; align-items: baseline; justify-content: start; column-gap: 4px; min-width: 0; min-height: 15px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--sd-text-2); font-size: 10px; line-height: 1.45; white-space: nowrap; }
       .sd-ws-stat[data-tone="running"] { --sd-stat-color: var(--sd-running); }
       .sd-ws-stat[data-tone="warning"] { --sd-stat-color: var(--sd-warning); }
-      .sd-ws-stat[data-tone="success"] { --sd-stat-color: var(--sd-success); }
+      .sd-ws-stat[data-tone="success"] { --sd-stat-color: var(--sd-done); }
       .sd-ws-stat[data-tone="unread"] { --sd-stat-color: var(--sd-unread); }
       .sd-ws-stat[data-tone="danger"] { --sd-stat-color: var(--sd-danger); }
       .sd-ws-stat[data-tone="idle"] { --sd-stat-color: var(--sd-idle); }
       .sd-ws-stat[data-zero="true"] { opacity: 0.45; }
-      .sd-stat-label { min-width: 0; flex: 0 0 auto; }
-      .sd-stat-count { margin-left: auto; color: color-mix(in srgb, var(--sd-stat-color) 78%, var(--sd-text)); font-weight: 740; font-variant-numeric: tabular-nums; }
+      .sd-stat-label { min-width: 0; text-align: left; }
+      .sd-stat-count { margin-left: 0; color: color-mix(in srgb, var(--sd-stat-color) 78%, var(--sd-text)); font-weight: 740; font-variant-numeric: tabular-nums; }
       .sd-ws-stat[data-zero="true"] .sd-stat-count { color: var(--sd-text-2); font-weight: 600; }
       .sd-ws-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 5px; }
-      .sd-ws-recent { display: inline-flex; align-items: center; gap: 3px; min-width: 0; color: var(--sd-text-3); font-size: 10.5px; line-height: 1.4; }
-      .sd-ws-recent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .sd-ws-recent { display: block; min-width: 0; overflow: hidden; color: var(--sd-text-3); font-size: 10.5px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
       .sd-ws-cta { display: inline-flex; align-items: center; gap: 2px; flex: none; color: var(--sd-accent-ink); font-size: 10.5px; font-weight: 650; line-height: 1.4; white-space: nowrap; }
       .sd-ws-card.is-selected .sd-ws-cta { color: var(--sd-selected); }
       .sd-ws-card:hover .sd-ws-cta svg, .sd-ungrouped-card:hover .sd-ws-cta svg { transform: translateX(2px); }
@@ -437,7 +602,6 @@ window.__ModuleLoader__.load({
       .sd-card-action:focus-visible { outline: 2px solid var(--sd-brand); outline-offset: 1px; }
       .sd-card-action.is-active { color: var(--sd-accent-ink); background: color-mix(in srgb, var(--sd-brand) 9%, transparent); }
       .sd-card-action.is-danger:hover { color: var(--sd-danger); border-color: color-mix(in srgb, var(--sd-danger) 30%, var(--sd-border)); background: color-mix(in srgb, var(--sd-danger) 8%, transparent); }
-      .sd-ungrouped-card .sd-ws-mark { border: 1px solid var(--sd-border); color: var(--sd-text-2); background: var(--sd-surface-2); }
       .sd-ungrouped-card .sd-ws-cta { min-height: 24px; }
       .sd-task-list { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
       .sd-task-card {
@@ -461,7 +625,7 @@ window.__ModuleLoader__.load({
       .sd-task-card[data-status="interaction"] { --sd-status-color: var(--sd-warning); }
       .sd-task-card[data-status="failed"] { --sd-status-color: var(--sd-danger); }
       .sd-task-card[data-status="unread"] { --sd-status-color: var(--sd-unread); }
-      .sd-task-card[data-status="idle"] { --sd-status-color: var(--sd-success); }
+      .sd-task-card[data-status="idle"] { --sd-status-color: var(--sd-done); }
       .sd-task-card[data-status="archived"] { --sd-status-color: var(--sd-idle); }
       .sd-task-card::before { content: ''; position: absolute; z-index: 1; top: 12px; bottom: 12px; left: 0; width: 3px; border-radius: 0 3px 3px 0; background: var(--sd-status-color); opacity: 0.9; }
       .sd-task-card[data-status="archived"]::before { opacity: 0.55; }
@@ -483,8 +647,20 @@ window.__ModuleLoader__.load({
         background: linear-gradient(100deg, transparent 0%, color-mix(in srgb, var(--sd-running) 21%, transparent) 50%, transparent 100%);
         animation: sd-sheen 3.2s ease-in-out infinite;
       }
+      .sd-task-card[data-waiting="true"] {
+        background-color: var(--sd-surface);
+        background-image: linear-gradient(135deg, color-mix(in srgb, var(--sd-warning) 19%, var(--sd-surface)) 0%, color-mix(in srgb, var(--sd-warning) 6%, var(--sd-surface)) 100%);
+        box-shadow: 0 6px 22px color-mix(in srgb, var(--sd-warning) 20%, transparent);
+      }
+      .sd-task-card[data-running="true"][data-waiting="true"] {
+        background-image: linear-gradient(145deg, color-mix(in srgb, var(--sd-running) 15%, transparent) 0%, transparent 64%), linear-gradient(135deg, color-mix(in srgb, var(--sd-warning) 19%, var(--sd-surface)) 0%, color-mix(in srgb, var(--sd-warning) 6%, var(--sd-surface)) 100%);
+        box-shadow: 0 6px 22px color-mix(in srgb, var(--sd-running) 20%, transparent), 0 6px 22px color-mix(in srgb, var(--sd-warning) 20%, transparent);
+      }
+      .sd-task-waiting-sheen { position: absolute; z-index: 0; top: 0; bottom: 0; left: 0; width: 58%; pointer-events: none; background: linear-gradient(100deg, transparent 0%, color-mix(in srgb, var(--sd-warning) 21%, transparent) 50%, transparent 100%); animation: sd-sheen 3.2s ease-in-out infinite; animation-delay: -0.55s; }
       .sd-task-card:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--sd-status-color) 34%, var(--sd-border-strong)); box-shadow: 0 12px 26px color-mix(in srgb, var(--sd-text) 8%, transparent); }
       .sd-task-card[data-running="true"]:hover { border-color: var(--sd-border-strong); box-shadow: 0 10px 28px color-mix(in srgb, var(--sd-running) 28%, transparent); }
+      .sd-task-card[data-waiting="true"]:hover { box-shadow: 0 10px 28px color-mix(in srgb, var(--sd-warning) 26%, transparent); }
+      .sd-task-card[data-running="true"][data-waiting="true"]:hover { border-color: var(--sd-border-strong); box-shadow: 0 10px 28px color-mix(in srgb, var(--sd-running) 24%, transparent), 0 10px 28px color-mix(in srgb, var(--sd-warning) 24%, transparent); }
       .sd-task-hit { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; appearance: none; background: transparent; cursor: pointer; }
       .sd-task-hit:focus-visible { outline: 2px solid var(--sd-brand); outline-offset: 2px; }
       .sd-task-content { position: relative; z-index: 3; display: flex; flex: 1 1 auto; min-width: 0; flex-direction: column; padding: 11px 12px 10px 15px; pointer-events: none; }
@@ -494,7 +670,8 @@ window.__ModuleLoader__.load({
       .sd-tag[data-status="running"] { --sd-tag-color: var(--sd-running); border-color: var(--sd-running); color: #ffffff; background: var(--sd-running); box-shadow: 0 2px 11px color-mix(in srgb, var(--sd-running) 34%, transparent); font-weight: 400; }
       .sd-tag[data-status="approval"], .sd-tag[data-status="question"], .sd-tag[data-status="plan-review"], .sd-tag[data-status="interaction"] { --sd-tag-color: var(--sd-warning); }
       .sd-tag[data-status="failed"] { --sd-tag-color: var(--sd-danger); }
-      .sd-tag[data-status="unread"], .sd-tag[data-status="idle"] { --sd-tag-color: var(--sd-success); }
+      .sd-tag[data-status="unread"] { --sd-tag-color: var(--sd-success); }
+      .sd-tag[data-status="idle"] { --sd-tag-color: var(--sd-done); }
       .sd-tag[data-status="unread"] { --sd-tag-color: var(--sd-unread); border-color: var(--sd-unread); color: #062817; background: var(--sd-unread); box-shadow: 0 2px 12px color-mix(in srgb, var(--sd-unread) 38%, transparent); font-weight: 400; }
       .sd-tag[data-status="archived"] { --sd-tag-color: var(--sd-idle); }
       .sd-tag-dot { width: 4px; height: 4px; flex: none; border-radius: 50%; background: currentColor; }
@@ -507,9 +684,11 @@ window.__ModuleLoader__.load({
       .sd-task-title { max-width: 100%; margin: 5px 0 0; overflow: hidden; color: var(--sd-text); font-size: 12.5px; font-weight: 500; line-height: 1.55; letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
       .sd-task-card[data-status="archived"] .sd-task-title { color: var(--sd-text-2); }
       .sd-task-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 6px; min-height: 24px; }
-      .sd-meta-id { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; color: var(--sd-text-3); font-size: 9px; line-height: 1.4; white-space: nowrap; }
-      .sd-meta-id-label { flex: none; color: color-mix(in srgb, var(--sd-text-3) 86%, transparent); font-family: inherit; letter-spacing: 0.01em; }
-      .sd-meta-id-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--sd-text-3) 90%, transparent); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 9px; }
+      .sd-task-context { display: inline-flex; align-items: center; gap: 5px; flex: none; min-width: 0; color: var(--sd-text-3); font-size: 10.5px; font-weight: 400; font-variant-numeric: tabular-nums; line-height: 1.4; letter-spacing: 0.005em; white-space: nowrap; }
+      .sd-context-ring { display: block; width: 14px; height: 14px; flex: none; overflow: visible; }
+      .sd-context-track { fill: none; stroke: var(--dsw-alias-border-l3, var(--sd-border-strong)); stroke-width: 2; }
+      .sd-context-fill { fill: none; stroke: var(--dsw-alias-label-tertiary, var(--sd-text-3)); stroke-width: 2; stroke-linecap: round; }
+      .sd-context-percent { display: inline-block; }
       .sd-empty { display: flex; min-height: 160px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 22px 20px; border: 1px dashed var(--sd-border-strong); border-radius: 18px; background: var(--sd-surface); background: color-mix(in srgb, var(--sd-surface) 64%, transparent); text-align: center; }
       .sd-empty-icon { display: grid; width: 46px; height: 46px; place-items: center; border: 1px solid var(--sd-border); border-radius: 14px; color: var(--sd-accent-ink); background: var(--sd-surface-2); }
       .sd-empty-title { max-width: 640px; margin: 2px 0 0; color: var(--sd-text); font-size: 15px; font-weight: 650; line-height: 1.55; overflow-wrap: anywhere; }
@@ -519,17 +698,19 @@ window.__ModuleLoader__.load({
       .sd-loading-hint, .sd-error-hint { margin: 0; color: var(--sd-text-2); font-size: 12.5px; line-height: 1.7; }
       .sd-spinner--lg { width: 24px; height: 24px; border-width: 2.4px; color: var(--sd-brand); }
       .sd-error-mark { display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid color-mix(in srgb, var(--sd-danger) 30%, var(--sd-border)); border-radius: 14px; color: var(--sd-danger); background: color-mix(in srgb, var(--sd-danger) 9%, var(--sd-surface)); font-size: 22px; font-weight: 600; line-height: 1; }
-      .sd-footer { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; margin-top: 22px; padding: 0 4px; color: var(--sd-text-3); font-size: 11.5px; line-height: 1.75; }
-      .sd-footer-copy { display: flex; flex-direction: column; gap: 2px; max-width: 900px; }
+      @keyframes sd-ws-border-flow { to { --sd-ws-ring-angle: 360deg; } }
       @keyframes sd-spin { to { transform: rotate(360deg); } }
       @keyframes sd-breathe { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.72); } }
       @keyframes sd-sheen { 0% { transform: translateX(-150%) skewX(-14deg); } 62%, 100% { transform: translateX(265%) skewX(-14deg); } }
       @keyframes sd-sync-beat { 0%, 100% { transform: scale(0.9); opacity: 0.8; } 50% { transform: scale(1.3); opacity: 1; } }
       @keyframes sd-sync-ping { 0% { transform: scale(1); opacity: 0.85; } 72%, 100% { transform: scale(3); opacity: 0; } }
-      @keyframes sd-sync-glow { 0%, 100% { border-color: color-mix(in srgb, var(--sd-success) 34%, var(--sd-border)); box-shadow: 0 4px 18px color-mix(in srgb, var(--sd-text) 9%, transparent), inset 0 1px 0 color-mix(in srgb, var(--sd-surface) 52%, transparent); } 50% { border-color: color-mix(in srgb, var(--sd-success) 56%, var(--sd-border)); box-shadow: 0 4px 22px color-mix(in srgb, var(--sd-text) 10%, transparent), 0 0 20px color-mix(in srgb, var(--sd-success) 24%, transparent), inset 0 1px 0 color-mix(in srgb, var(--sd-surface) 52%, transparent); } }
+      @keyframes sd-sync-glow { 0%, 100% { border-color: color-mix(in srgb, var(--sd-success) 38%, var(--sd-border)); box-shadow: 0 6px 22px color-mix(in srgb, var(--sd-success) 14%, transparent), 0 2px 8px color-mix(in srgb, var(--sd-text) 8%, transparent), inset 0 1px 0 color-mix(in srgb, var(--sd-surface) 48%, transparent); } 50% { border-color: color-mix(in srgb, var(--sd-success) 62%, var(--sd-border)); box-shadow: 0 8px 26px color-mix(in srgb, var(--sd-success) 20%, transparent), 0 0 22px color-mix(in srgb, var(--sd-success) 16%, transparent), inset 0 1px 0 color-mix(in srgb, var(--sd-surface) 58%, transparent); } }
+      @keyframes sd-help-spin { to { transform: rotate(360deg); } }
+      @keyframes sd-help-breathe { 0%, 100% { opacity: 0.42; transform: scale(0.93); } 50% { opacity: 0.82; transform: scale(1.06); } }
+      @keyframes sd-help-sheen { 0% { opacity: 0; transform: translateX(0) skewX(-22deg); } 28% { opacity: 0.9; } 100% { opacity: 0; transform: translateX(430%) skewX(-22deg); } }
+      @keyframes sd-help-wiggle { 0% { transform: rotate(0deg) scale(1); } 26% { transform: rotate(-11deg) scale(1.09); } 54% { transform: rotate(9deg) scale(1.06); } 78% { transform: rotate(-4deg) scale(1.02); } 100% { transform: rotate(0deg) scale(1); } }
       @media (max-width: 620px) {
         .sd-shell { padding: 16px 40px 44px; }
-        .sd-lead { font-size: 12px; }
         .sd-pulse-note { max-width: 120px; }
         .sd-section-head { align-items: flex-start; flex-direction: column; gap: 9px; }
         .sd-task-card:hover, .sd-ws-card:hover { transform: none; }
@@ -537,20 +718,71 @@ window.__ModuleLoader__.load({
       @media (prefers-reduced-motion: reduce) {
         .sd-root *, .sd-root *::before, .sd-root *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
         .sd-ws-card:hover, .sd-task-card:hover { transform: none; }
-        .sd-sync, .sd-sync::after, .sd-sync-mark::before, .sd-sync-mark::after { animation: none !important; }
-        .sd-sync::after, .sd-sync-mark::after { display: none; }
+        .sd-help.is-open .sd-help-trigger, .sd-help-trigger:hover, .sd-help.is-open .sd-help-core, .sd-help-trigger:hover .sd-help-core, .sd-help-pop[data-open="true"] .sd-help-card, .sd-help-pop:hover .sd-help-card { transform: none; }
+        .sd-sync-card, .sd-sync-card::after, .sd-sync-mark::before, .sd-sync-mark::after { animation: none !important; }
+        .sd-sync-card::after, .sd-sync-mark::after { display: none; }
+        .sd-help-trigger, .sd-help-core, .sd-help-core::after, .sd-help-card, .sd-help-pop { transition: none !important; }
+        .sd-help-trigger::before, .sd-help-ring, .sd-help-orbit, .sd-help-glyph, .sd-help-sheen::after { animation: none !important; }
       }
     `
 
     const RETURN_CSS = `
       .sd-return-row { ${THEME_VARS} display: flex; align-items: center; justify-content: center; width: 100%; padding: 0 16px; }
-      .sd-return-btn { appearance: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--sd-brand) 34%, var(--sd-border)); border-radius: 10px; color: var(--sd-accent-ink); background: var(--sd-surface); background: color-mix(in srgb, var(--sd-brand) 9%, var(--sd-surface)); box-shadow: 0 2px 9px color-mix(in srgb, var(--sd-text) 7%, transparent); font: inherit; font-size: 12.5px; font-weight: 650; line-height: 1; white-space: nowrap; cursor: pointer; transition: transform 150ms ease, background-color 150ms ease, border-color 150ms ease; }
-      .sd-return-btn:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--sd-brand) 48%, var(--sd-border)); background: color-mix(in srgb, var(--sd-brand) 14%, var(--sd-surface)); }
-      .sd-return-btn:focus-visible { outline: 2px solid var(--sd-brand); outline-offset: 2px; }
-      .sd-return-btn:active { transform: translateY(0); }
+      .sd-return-btn {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 34px;
+        padding: 0 15px 0 6px;
+        border: 1px solid color-mix(in srgb, var(--sd-success) 40%, var(--sd-border));
+        border-radius: 12px;
+        color: color-mix(in srgb, var(--sd-success) 26%, var(--sd-text));
+        background: radial-gradient(115% 170% at 0% 0%, color-mix(in srgb, var(--sd-success) 19%, transparent) 0%, transparent 58%), linear-gradient(135deg, color-mix(in srgb, var(--sd-success) 10%, var(--sd-surface)) 0%, color-mix(in srgb, var(--sd-success) 4%, var(--sd-surface)) 100%);
+        box-shadow: 0 4px 16px color-mix(in srgb, var(--sd-success) 12%, transparent), 0 2px 7px color-mix(in srgb, var(--sd-text) 6%, transparent), inset 0 1px 0 color-mix(in srgb, var(--sd-surface) 48%, transparent);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 680;
+        line-height: 1;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        cursor: pointer;
+        animation: sd-return-glow 3.4s ease-in-out infinite;
+        transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 200ms ease;
+      }
+      .sd-return-btn::after { content: ''; position: absolute; z-index: 0; top: -35%; bottom: -35%; left: 0; width: 48%; pointer-events: none; background: linear-gradient(100deg, transparent 0%, color-mix(in srgb, var(--sd-success) 26%, transparent) 50%, transparent 100%); transform: translateX(-200%) skewX(-18deg); animation: sd-return-sheen 4.2s ease-in-out infinite; }
+      .sd-return-btn > * { position: relative; z-index: 1; }
+      .sd-return-icon { display: grid; width: 24px; height: 24px; flex: none; place-items: center; border: 1px solid color-mix(in srgb, var(--sd-success) 52%, var(--sd-border)); border-radius: 50%; color: color-mix(in srgb, var(--sd-success) 82%, var(--sd-text)); background: radial-gradient(circle at 30% 22%, color-mix(in srgb, var(--sd-success) 30%, var(--sd-surface)) 0%, transparent 55%), linear-gradient(145deg, color-mix(in srgb, var(--sd-success) 18%, var(--sd-surface)) 0%, color-mix(in srgb, var(--sd-success) 8%, var(--sd-surface)) 100%); box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 28%, transparent), 0 2px 9px color-mix(in srgb, var(--sd-success) 22%, transparent); transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 240ms ease, border-color 240ms ease; }
+      .sd-return-glyph { display: block; width: 15px; height: 15px; overflow: visible; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--sd-success) 44%, transparent)); }
+      .sd-return-bar { fill: currentColor; animation: sd-return-bars 1.7s ease-in-out infinite; }
+      .sd-return-bar:nth-child(1) { animation-delay: -0.18s; }
+      .sd-return-bar:nth-child(2) { animation-delay: -0.52s; }
+      .sd-return-bar:nth-child(3) { animation-delay: -0.34s; }
+      .sd-return-label { display: block; text-shadow: 0 0 11px color-mix(in srgb, var(--sd-success) 18%, transparent); }
+      .sd-return-btn:hover { transform: translateY(-1px) scale(1.025); filter: brightness(1.06) saturate(1.08); }
+      .sd-return-btn:hover .sd-return-icon { transform: scale(1.06); border-color: color-mix(in srgb, var(--sd-success) 72%, var(--sd-border)); box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 34%, transparent), 0 2px 12px color-mix(in srgb, var(--sd-success) 34%, transparent); }
+      .sd-return-btn:focus-visible { outline: 2px solid var(--sd-success); outline-offset: 3px; }
+      .sd-return-btn:active { transform: translateY(0) scale(0.985); filter: brightness(0.98); }
+      @keyframes sd-return-glow {
+        0%, 100% { border-color: color-mix(in srgb, var(--sd-success) 36%, var(--sd-border)); box-shadow: 0 4px 16px color-mix(in srgb, var(--sd-success) 11%, transparent), 0 2px 7px color-mix(in srgb, var(--sd-text) 6%, transparent), inset 0 1px 0 color-mix(in srgb, var(--sd-surface) 48%, transparent); }
+        50% { border-color: color-mix(in srgb, var(--sd-success) 62%, var(--sd-border)); box-shadow: 0 5px 20px color-mix(in srgb, var(--sd-success) 21%, transparent), 0 0 18px color-mix(in srgb, var(--sd-success) 16%, transparent), inset 0 1px 0 color-mix(in srgb, var(--sd-surface) 60%, transparent); }
+      }
+      @keyframes sd-return-sheen {
+        0%, 22% { transform: translateX(-200%) skewX(-18deg); }
+        62%, 100% { transform: translateX(480%) skewX(-18deg); }
+      }
+      @keyframes sd-return-bars {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-2px); }
+      }
       @media (prefers-reduced-motion: reduce) {
-        .sd-return-btn { transition: none; }
-        .sd-return-btn:hover { transform: none; }
+        .sd-return-btn, .sd-return-btn::after, .sd-return-bar { animation: none !important; }
+        .sd-return-btn::after { display: none; }
+        .sd-return-btn, .sd-return-icon { transition: none !important; }
+        .sd-return-btn:hover, .sd-return-btn:active, .sd-return-btn:hover .sd-return-icon { transform: none; filter: none; }
       }
     `
 
@@ -558,9 +790,13 @@ window.__ModuleLoader__.load({
       return String(value).padStart(2, '0')
     }
 
-    function shortTaskId(sessionId) {
-      const withoutPrefix = sessionId.startsWith('session-') ? sessionId.slice(8) : sessionId
-      return withoutPrefix.slice(0, 8)
+    /** Mirror the native composer meter: projected pressure, else provider pressure. */
+    function contextOccupancyOf(pressure) {
+      if (pressure === null || typeof pressure !== 'object') return null
+      const usedTokens = pressure.projectedTokens ?? pressure.pressureTokens
+      const contextWindow = pressure.contextWindow
+      if (!Number.isFinite(usedTokens) || !Number.isFinite(contextWindow) || contextWindow <= 0) return null
+      return { percent: Math.min(100, Math.round(usedTokens / contextWindow * 100)) }
     }
 
     function stopPointerEvent(event) {
@@ -671,7 +907,7 @@ window.__ModuleLoader__.load({
 
     /** One dominant tag for the card accent; every tag is still rendered. */
     function primaryStatusOf(flags) {
-      if (flags.pendingKey) return flags.pendingKey
+      if (flags.pendingKey) return 'interaction'
       if (flags.running) return 'running'
       if (flags.failed) return 'failed'
       if (flags.unread) return 'unread'
@@ -679,10 +915,10 @@ window.__ModuleLoader__.load({
       return 'archived'
     }
 
-    /** Every badge a task should show, in reading order. */
+    /** Every badge a task should show, in reading order, using the six workspace stats. */
     function statusKeysOf(flags) {
       const keys = []
-      if (flags.pendingKey) keys.push(flags.pendingKey)
+      if (flags.pendingKey) keys.push('interaction')
       if (flags.running) keys.push('running')
       if (flags.failed) keys.push('failed')
       else if (flags.unread) keys.push('unread')
@@ -718,6 +954,9 @@ window.__ModuleLoader__.load({
         const flags = statusFlagsOf(summary, status, isArchived, runningChildren)
         const rawTitle = typeof summary.title === 'string' ? summary.title.trim() : ''
         const updatedAt = Number.isFinite(summary.updatedAt) ? summary.updatedAt : 0
+        const projectionSnapshot = sessionSnapshot.projectionsBySession && sessionSnapshot.projectionsBySession[sessionId]
+        const projectionValues = projectionSnapshot && projectionSnapshot.values
+        const context = contextOccupancyOf(projectionValues && projectionValues.contextPressure)
         const task = {
           id: sessionId,
           title: rawTitle,
@@ -732,6 +971,7 @@ window.__ModuleLoader__.load({
           runningChildren,
           tags: statusKeysOf(flags),
           primaryKey: primaryStatusOf(flags),
+          contextPercent: context === null ? null : context.percent,
         }
         allTasks.push(task)
         return task
@@ -890,20 +1130,6 @@ window.__ModuleLoader__.load({
       return h(Svg, props, h('path', { d: 'M4 10h12m-4.5-4.5L16 10l-4.5 4.5' }))
     }
 
-    function IconArrowLeft(props) {
-      return h(Svg, props, h('path', { d: 'M16 10H4m4.5-4.5L4 10l4.5 4.5' }))
-    }
-
-    function IconCheck(props) {
-      return h(Svg, props, h('path', { d: 'm4.2 10.4 3.5 3.4 8.1-7.6' }))
-    }
-
-    function IconClock(props) {
-      return h(Svg, props,
-        h('circle', { cx: 10, cy: 10, r: 7 }),
-        h('path', { d: 'M10 6v4.3l2.7 1.6' }))
-    }
-
     function IconPin(props) {
       return h(Svg, props,
         h('path', { d: 'M7.2 3.5h5.6l-.8 4.1 2 2.1v1.4H6v-1.4l2-2.1-.8-4.1Z' }),
@@ -963,27 +1189,257 @@ window.__ModuleLoader__.load({
       h('rect', { x: 11.8, y: 7.2, width: 1.6, height: 0.8, rx: 0.4, fill: 'currentColor', fillOpacity: 0.65 }))
     }
 
+    function IconEye(props) {
+      return h(Svg, props,
+        h('path', { d: 'M2.2 10s2.9-5.1 7.8-5.1 7.8 5.1 7.8 5.1-2.9 5.1-7.8 5.1S2.2 10 2.2 10Z' }),
+        h('circle', { cx: 10, cy: 10, r: 2.4 }))
+    }
+
+    function IconDatabase(props) {
+      return h(Svg, props,
+        h('ellipse', { cx: 10, cy: 5, rx: 6.3, ry: 2.6 }),
+        h('path', { d: 'M3.7 5v5c0 1.44 2.82 2.6 6.3 2.6s6.3-1.16 6.3-2.6V5' }),
+        h('path', { d: 'M3.7 10v5c0 1.44 2.82 2.6 6.3 2.6s6.3-1.16 6.3-2.6v-5' }))
+    }
+
+    function IconLayers(props) {
+      return h(Svg, props,
+        h('path', { d: 'm10 3 6.8 3.4L10 9.8 3.2 6.4 10 3Z' }),
+        h('path', { d: 'm3.2 10 6.8 3.4 6.8-3.4' }),
+        h('path', { d: 'm3.2 13.6 6.8 3.4 6.8-3.4' }))
+    }
+
     /* ------------------------------------------------------------- fragments */
 
-    function HeroCopy({ t }) {
-      return h('div', { className: 'sd-hero-copy' },
-        h('h1', { className: 'sd-title' }, t('header.title')),
-        h(RealtimeBadge, { t }),
-        h('p', { className: 'sd-lead' }, t('header.subtitle')))
+    function SyncMetric({ tone, label, value }) {
+      return h('div', { className: 'sd-sync-metric', 'data-tone': tone },
+        h('span', { className: 'sd-sync-metric-label' }, label),
+        h('strong', { className: 'sd-sync-metric-value' }, String(value)))
     }
 
-    function RealtimeBadge({ t }) {
-      return h('div', { className: 'sd-sync', title: t('header.realtimeHint') },
-        h('span', { className: 'sd-sync-mark', 'aria-hidden': 'true' }),
-        h('span', { className: 'sd-sync-text' },
-          h('strong', null, t('header.realtime')),
-          h('span', null, t('header.realtimeHint'))))
+    function SyncCard({ t, summary }) {
+      return h('div', { className: 'sd-sync-slot', 'data-sync-card': 'true' },
+        h('div', { className: 'sd-sync-card' },
+          h('div', { className: 'sd-sync-head' },
+            h('span', { className: 'sd-sync-mark', 'aria-hidden': 'true' }),
+            h('strong', { className: 'sd-sync-brand' }, t('header.title')),
+            h('span', { className: 'sd-sync-divider', 'aria-hidden': 'true' }),
+            h('span', { className: 'sd-sync-live' }, t('header.realtime'))),
+          h('div', {
+            className: 'sd-sync-metrics',
+            role: 'group',
+            'aria-label': t('overview.summaryAria'),
+          },
+          h(SyncMetric, { tone: 'workspaces', label: t('overview.workspaces'), value: summary.workspaceCount }),
+          h(SyncMetric, { tone: 'tasks', label: t('overview.tasks'), value: summary.total }),
+          h(SyncMetric, { tone: 'archived', label: t('overview.archived'), value: summary.archivedCount }))),
+        h(HelpTip, { t }))
     }
 
-    function Metric({ label, value, tone }) {
-      return h('div', { className: 'sd-metric', 'data-tone': tone || undefined },
-        h('span', { className: 'sd-metric-label' }, label),
-        h('strong', { className: 'sd-metric-value' }, String(value)))
+    function HelpItem({ tone, icon: ItemIcon, title, body }) {
+      return h('div', { className: 'sd-help-item', 'data-tone': tone },
+        h('span', { className: 'sd-help-item-icon', 'aria-hidden': 'true' }, h(ItemIcon, { size: 14 })),
+        h('div', { className: 'sd-help-item-copy' },
+          h('strong', { className: 'sd-help-item-title' }, title),
+          h('p', { className: 'sd-help-item-body' },
+            body.split('\n').map((phrase, index) => h('span', { key: index, className: 'sd-help-item-phrase' }, phrase)))))
+    }
+
+    /**
+     * Hover / focus / click disclosure for the board's reading guide. The
+     * popover is a DOM child of the trigger wrapper, so moving the pointer
+     * from the glyph onto the card keeps it open until the pointer leaves.
+     */
+    function HelpTip({ t }) {
+      const [open, setOpen] = useState(false)
+      const openRef = useRef(false)
+      const pinnedRef = useRef(false)
+      const pointerDownRef = useRef(false)
+      const wrapRef = useRef(null)
+      const triggerRef = useRef(null)
+      const closeTimerRef = useRef(null)
+      const tipId = 'sd-help-tip'
+      const titleId = 'sd-help-title'
+
+      const cancelScheduledClose = () => {
+        if (closeTimerRef.current === null) return
+        window.clearTimeout(closeTimerRef.current)
+        closeTimerRef.current = null
+      }
+      const show = () => {
+        cancelScheduledClose()
+        if (openRef.current) return
+        openRef.current = true
+        setOpen(true)
+      }
+      const close = () => {
+        cancelScheduledClose()
+        pinnedRef.current = false
+        if (!openRef.current) return
+        openRef.current = false
+        setOpen(false)
+      }
+
+      useEffect(() => () => cancelScheduledClose(), [])
+
+      useEffect(() => {
+        if (!open) return undefined
+        const handleKeyDown = (event) => {
+          if (event.key === 'Escape') close()
+        }
+        const handlePointerDown = (event) => {
+          const wrap = wrapRef.current
+          if (wrap !== null && event.target instanceof Node && wrap.contains(event.target)) return
+          close()
+        }
+        const handleFocusIn = (event) => {
+          const wrap = wrapRef.current
+          if (wrap !== null && event.target instanceof Node && wrap.contains(event.target)) return
+          close()
+        }
+        const handleWindowBlur = () => close()
+        window.addEventListener('keydown', handleKeyDown)
+        document.addEventListener('pointerdown', handlePointerDown, true)
+        document.addEventListener('focusin', handleFocusIn, true)
+        window.addEventListener('blur', handleWindowBlur)
+        return () => {
+          window.removeEventListener('keydown', handleKeyDown)
+          document.removeEventListener('pointerdown', handlePointerDown, true)
+          document.removeEventListener('focusin', handleFocusIn, true)
+          window.removeEventListener('blur', handleWindowBlur)
+        }
+      }, [open])
+
+      const clearPointerDown = () => {
+        pointerDownRef.current = false
+      }
+      const clearPointerDownAfterClick = () => {
+        window.setTimeout(clearPointerDown, 0)
+      }
+      const handleMouseLeave = () => {
+        // Hover is transient, with a short grace period so the pointer can
+        // travel from the corner orb down onto the guide card. A click (or
+        // keyboard focus) pins it so the text can be selected and kept open.
+        if (pinnedRef.current) return
+        clearPointerDown()
+        cancelScheduledClose()
+        closeTimerRef.current = window.setTimeout(() => {
+          closeTimerRef.current = null
+          if (!pinnedRef.current) close()
+        }, 280)
+      }
+      const handleMouseEnter = () => {
+        cancelScheduledClose()
+        show()
+      }
+      const markPointerDown = () => {
+        pointerDownRef.current = true
+      }
+      const handleFocus = (event) => {
+        // Pointer activation is handled by the click below so it can pin the
+        // guide instead of toggling the focus-opened state straight back off.
+        if (pointerDownRef.current) return
+        if (!event.currentTarget.matches(':focus-visible')) return
+        pinnedRef.current = true
+        show()
+      }
+      const handleBlur = (event) => {
+        // Clicking into the card can move focus to the document body without
+        // activating anything outside. Keep a pinned guide open in that case;
+        // tabbing to another control (relatedTarget) or clicking outside closes it.
+        if (pinnedRef.current && event.relatedTarget === null) return
+        close()
+      }
+      const handleClick = (event) => {
+        const fromPointer = pointerDownRef.current
+        pointerDownRef.current = false
+        if (pinnedRef.current) {
+          close()
+          return
+        }
+        const trigger = triggerRef.current
+        const keyboardActivation = !fromPointer && event.detail === 0 && trigger !== null && trigger.matches(':focus-visible')
+        if (keyboardActivation && openRef.current) {
+          close()
+          return
+        }
+        pinnedRef.current = true
+        show()
+      }
+
+      return h('div', {
+        ref: wrapRef,
+        className: 'sd-help' + (open ? ' is-open' : ''),
+        onMouseEnter: handleMouseEnter,
+        onMouseLeave: handleMouseLeave,
+      },
+      h('button', {
+        ref: triggerRef,
+        type: 'button',
+        className: 'sd-help-trigger',
+        'aria-label': t('guide.open'),
+        'aria-expanded': open,
+        'aria-controls': tipId,
+        onPointerDown: markPointerDown,
+        onPointerUp: clearPointerDownAfterClick,
+        onPointerCancel: clearPointerDown,
+        onContextMenu: clearPointerDown,
+        onMouseDown: markPointerDown,
+        onClick: handleClick,
+        onFocus: handleFocus,
+        onBlur: handleBlur,
+      },
+      h('span', { className: 'sd-help-ring', 'aria-hidden': 'true' }),
+      h('span', { className: 'sd-help-core', 'aria-hidden': 'true' },
+        h('svg', {
+          className: 'sd-help-glyph',
+          width: 15,
+          height: 15,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          focusable: 'false',
+        },
+        h('path', {
+          d: 'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3',
+          stroke: 'currentColor',
+          strokeWidth: 2.2,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+        h('circle', { cx: 12, cy: 17, r: 1.2, fill: 'currentColor' }))),
+      h('span', { className: 'sd-help-sheen', 'aria-hidden': 'true' }),
+      h('span', { className: 'sd-help-orbit', 'aria-hidden': 'true' })),
+      h('div', {
+        id: tipId,
+        className: 'sd-help-pop',
+        role: 'region',
+        'aria-labelledby': titleId,
+        'data-open': open ? 'true' : 'false',
+      },
+      h('div', { className: 'sd-help-card' },
+        h('div', { className: 'sd-help-head' },
+          h('span', { className: 'sd-help-head-mark', 'aria-hidden': 'true' }),
+          h('strong', { id: titleId, className: 'sd-help-head-title' }, t('guide.title')),
+          h('span', { className: 'sd-help-head-note' }, t('guide.note'))),
+        h('div', { className: 'sd-help-list' },
+          h(HelpItem, {
+            tone: 'brand',
+            icon: IconEye,
+            title: t('guide.overview.title'),
+            body: t('guide.overview.body'),
+          }),
+          h(HelpItem, {
+            tone: 'success',
+            icon: IconDatabase,
+            title: t('guide.data.title'),
+            body: t('guide.data.body'),
+          }),
+          h(HelpItem, {
+            tone: 'warning',
+            icon: IconLayers,
+            title: t('guide.counts.title'),
+            body: t('guide.counts.body'),
+          })))))
     }
 
     function PulseCard({ tone, label, count, unit, note }) {
@@ -1004,6 +1460,7 @@ window.__ModuleLoader__.load({
 
     function Overview({ t, summary }) {
       return h('div', { className: 'sd-overview', role: 'region', 'aria-label': t('overview.aria') },
+        h(SyncCard, { t, summary }),
         h(PulseCard, {
           tone: 'running',
           label: t('overview.runningLabel'),
@@ -1016,10 +1473,7 @@ window.__ModuleLoader__.load({
           count: summary.waitingCount,
           unit: t('overview.runningUnit'),
           note: summary.waitingCount > 0 ? t('overview.waitingHint') : undefined,
-        }),
-        h(Metric, { label: t('overview.workspaces'), value: summary.workspaceCount }),
-        h(Metric, { label: t('overview.tasks'), value: summary.total }),
-        h(Metric, { label: t('overview.archived'), value: summary.archivedCount }))
+        }))
     }
 
     function EmptyState({ icon: EmptyIcon, title, hint }) {
@@ -1029,24 +1483,24 @@ window.__ModuleLoader__.load({
         hint ? h('p', { className: 'sd-empty-hint' }, hint) : null)
     }
 
-    function StatusChips({ t, counts, hint }) {
-      const countKeys = CARD_STATUS_KEYS.filter(key => key !== 'interaction' || counts.interaction > 0)
+    function StatusChips({ t, counts, waitingCount, hint }) {
       return h('div', {
         className: 'sd-ws-stats',
         role: 'list',
         'aria-label': t('workspace.statusBreakdown'),
         title: hint,
-      }, countKeys.map(key => {
-        const def = statusOf(key)
-        const count = counts[key] || 0
+      }, WORKSPACE_STATUS_KEYS.map(key => {
+        const waiting = key === 'waiting'
+        const def = waiting ? null : statusOf(key)
+        const count = waiting ? waitingCount : (counts[key] || 0)
         return h('span', {
           key,
           className: 'sd-ws-stat',
           role: 'listitem',
-          'data-tone': def.tone,
+          'data-tone': waiting ? 'warning' : def.tone,
           'data-zero': count === 0 ? 'true' : undefined,
         },
-        h('span', { className: 'sd-stat-label' }, t(def.short)),
+        h('span', { className: 'sd-stat-label' }, waiting ? t('status.waiting.short') : t(def.short)),
         h('strong', { className: 'sd-stat-count' }, String(count)))
       }))
     }
@@ -1067,16 +1521,33 @@ window.__ModuleLoader__.load({
       return h('button', attributes, h(ActionIcon, { size: 14 }))
     }
 
-    function WorkspaceCard({ workspace, tasks, index, selected, now, onSelect, onNewSession, onOpenMenu, useWorkspaceAccess, t }) {
+    function WorkspaceBadges({ t, runningCount, waitingCount }) {
+      const running = runningCount > 0
+      const waiting = waitingCount > 0
+      return h('span', { className: 'sd-ws-flags' },
+        waiting
+          ? h('span', { className: 'sd-waiting-badge' }, t('workspace.waitingBadge', { n: waitingCount }))
+          : null,
+        running
+          ? h('span', { className: 'sd-running-badge' },
+            h('span', { className: 'sd-spinner', 'aria-hidden': 'true' }),
+            t('workspace.runningBadge', { n: runningCount }))
+          : null,
+        !running && !waiting
+          ? h('span', { className: 'sd-quiet-badge' }, t('workspace.idleBadge'))
+          : null)
+    }
+
+    function WorkspaceCard({ workspace, tasks, selected, now, onSelect, onNewSession, onOpenMenu, useWorkspaceAccess, t }) {
       const summary = summarizeTasks(tasks)
       const counts = summary.counts
       const runningCount = summary.runningCount
+      const waitingCount = summary.waitingCount
       const latest = summary.latest
       const title = workspaceDisplayTitle(workspace, t)
       const path = workspace.path || ''
       const cardTooltip = path ? title + '\n' + path : title
       const running = runningCount > 0
-      const ordinal = String(index + 1).padStart(2, '0')
       const canCreateSession = useWorkspaceAccess(workspace.workspaceId, 'session/create')
       const menuTarget = {
         kind: 'workspace',
@@ -1103,41 +1574,27 @@ window.__ModuleLoader__.load({
         'data-workspace-id': workspace.workspaceId,
         'data-selected': selected ? 'true' : undefined,
         'data-running': running ? 'true' : undefined,
+        'data-waiting': waitingCount > 0 ? 'true' : undefined,
       },
       h('button', {
         type: 'button',
         className: 'sd-ws-hit',
-        'aria-label': t('workspace.selectAria', { name: title, total: tasks.length, active: runningCount }),
+        'aria-label': t('workspace.selectAria', { name: title, total: tasks.length, active: runningCount, waiting: waitingCount }),
         'aria-pressed': selected,
         title: cardTooltip,
         onClick: onSelect,
       }),
-      h('div', { className: 'sd-ws-content' },
-        h('div', { className: 'sd-ws-top' },
-          h('span', { className: 'sd-ws-mark', 'aria-hidden': 'true' }, h(IconFolder, { size: 17 })),
-          h('span', { className: 'sd-ws-ord' }, t('workspace.ordinal', { n: ordinal })),
-          h('span', { className: 'sd-ws-flags' },
-            running
-              ? h('span', { className: 'sd-running-badge' },
-                h('span', { className: 'sd-spinner', 'aria-hidden': 'true' }),
-                t('workspace.runningBadge', { n: runningCount }))
-              : h('span', { className: 'sd-quiet-badge' }, t('workspace.idleBadge')),
-            selected
-              ? h('span', { className: 'sd-selected-badge' }, h(IconCheck, { size: 12 }), t('workspace.selected'))
-              : null)),
+        h('div', { className: 'sd-ws-content' },
         h('h3', { className: 'sd-ws-title' }, title),
-        h('p', { className: 'sd-ws-path' },
-          h(IconFolder, { size: 12 }),
-          h('span', null, path)),
+        h('div', { className: 'sd-ws-top' },
+          h(WorkspaceBadges, { t, runningCount, waitingCount })),
         h('div', { className: 'sd-ws-divider', 'aria-hidden': 'true' }),
         h('div', { className: 'sd-ws-total' },
           h('strong', null, String(tasks.length)),
           h('span', null, t('workspace.taskUnit'))),
-        h(StatusChips, { t, counts, hint: t('workspace.statusBreakdownHint') }),
+        h(StatusChips, { t, counts, waitingCount: summary.waitingCount, hint: t('workspace.statusBreakdownHint') }),
         h('div', { className: 'sd-ws-foot' },
-          h('span', { className: 'sd-ws-recent' },
-            h(IconClock, { size: 12 }),
-            h('span', null, latest > 0 ? t('workspace.recent', { time: formatRelative(now, latest, t) }) : t('workspace.noActivity'))),
+          h('span', { className: 'sd-ws-recent' }, latest > 0 ? formatRelative(now, latest, t) : t('workspace.noActivity')),
           h('span', { className: 'sd-card-actions' },
             h(ActionButton, {
               label: t('actions.workspaceMenu', { name: title }),
@@ -1167,53 +1624,38 @@ window.__ModuleLoader__.load({
         'data-ungrouped': 'true',
         'data-selected': selected ? 'true' : undefined,
         'data-running': running ? 'true' : undefined,
+        'data-waiting': summary.waitingCount > 0 ? 'true' : undefined,
       },
       h('button', {
         type: 'button',
         className: 'sd-ws-hit',
-        'aria-label': t('ungrouped.selectAria', { total: tasks.length, active: summary.runningCount }),
+        'aria-label': t('ungrouped.selectAria', { total: tasks.length, active: summary.runningCount, waiting: summary.waitingCount }),
         'aria-pressed': selected,
         title: cardTooltip,
         onClick: onSelect,
       }),
-      h('div', { className: 'sd-ws-content' },
-        h('div', { className: 'sd-ws-top' },
-          h('span', { className: 'sd-ws-mark', 'aria-hidden': 'true' }, h(IconBoard, { size: 15 })),
-          h('span', { className: 'sd-ws-ord' }, t('ungrouped.kicker')),
-          h('span', { className: 'sd-ws-flags' },
-            running
-              ? h('span', { className: 'sd-running-badge' },
-                h('span', { className: 'sd-spinner', 'aria-hidden': 'true' }),
-                t('workspace.runningBadge', { n: summary.runningCount }))
-              : h('span', { className: 'sd-quiet-badge' }, t('workspace.idleBadge')),
-            selected
-              ? h('span', { className: 'sd-selected-badge' }, h(IconCheck, { size: 12 }), t('workspace.selected'))
-              : null)),
+        h('div', { className: 'sd-ws-content' },
         h('h3', { className: 'sd-ws-title' }, title),
-        h('p', { className: 'sd-ws-path' },
-          h(IconBoard, { size: 12 }),
-          h('span', null, t('ungrouped.eyebrow'))),
+        h('div', { className: 'sd-ws-top' },
+          h(WorkspaceBadges, { t, runningCount: summary.runningCount, waitingCount: summary.waitingCount })),
         h('div', { className: 'sd-ws-divider', 'aria-hidden': 'true' }),
         h('div', { className: 'sd-ws-total' },
           h('strong', null, String(summary.total)),
           h('span', null, t('workspace.taskUnit'))),
-        h(StatusChips, { t, counts: summary.counts, hint: t('workspace.statusBreakdownHint') }),
+        h(StatusChips, { t, counts: summary.counts, waitingCount: summary.waitingCount, hint: t('workspace.statusBreakdownHint') }),
         h('div', { className: 'sd-ws-foot' },
-          h('span', { className: 'sd-ws-recent' },
-            h(IconClock, { size: 12 }),
-            h('span', null, summary.latest > 0
-              ? t('workspace.recent', { time: formatRelative(now, summary.latest, t) })
-              : t('workspace.noActivity'))),
+          h('span', { className: 'sd-ws-recent' }, summary.latest > 0 ? formatRelative(now, summary.latest, t) : t('workspace.noActivity')),
           h('span', { className: 'sd-ws-cta' }, t('workspace.viewTasks'), h(IconArrowRight, { size: 13 })))))
     }
 
     function TaskCard({ task, now, onOpen, onRunAction, onOpenMenu, useSessionAccess, t }) {
-      const primaryDef = statusOf(task.primaryKey)
       const active = task.tags.some(key => statusOf(key).active)
-      const statusLabels = task.tags.map(key => t(statusOf(key).label)).join(' · ')
+      const waiting = task.pendingKey !== null
+      const statusLabels = task.tags.map(key => t(statusOf(key).short)).join(' · ')
       const title = task.title || t('task.untitled')
       const absolute = formatAbsolute(task.updatedAt)
-      const cardTooltip = title + '\n' + t('task.clockTitle', { time: absolute })
+      const cardTooltip = title + '\n' + t('task.clockTitle', { time: absolute }) + '\n' + t('task.sessionIdTooltip', { id: task.id })
+      const contextPercent = Number.isFinite(task.contextPercent) ? task.contextPercent : null
       const canArchive = useSessionAccess(task.id, task.archived ? 'workspace/unarchiveSession' : 'workspace/archiveSession')
       const canPin = useSessionAccess(task.id, task.pinned ? 'workspace/unpinSession' : 'workspace/pinSession')
       const menuTarget = {
@@ -1241,6 +1683,7 @@ window.__ModuleLoader__.load({
         'data-session-id': task.id,
         'data-active': active ? 'true' : undefined,
         'data-running': task.running ? 'true' : undefined,
+        'data-waiting': waiting ? 'true' : undefined,
       },
       h('button', {
         type: 'button',
@@ -1249,6 +1692,7 @@ window.__ModuleLoader__.load({
         title: cardTooltip,
         onClick: () => onOpen(task.id),
       }),
+      waiting ? h('span', { className: 'sd-task-waiting-sheen', 'aria-hidden': 'true' }) : null,
       h('div', { className: 'sd-task-content' },
         h('div', { className: 'sd-task-top' },
           h('div', { className: 'sd-task-tags' },
@@ -1256,7 +1700,7 @@ window.__ModuleLoader__.load({
               const def = statusOf(key)
               return h('span', { key, className: 'sd-tag', 'data-status': key },
                 h('span', { className: 'sd-tag-dot' + (def.active ? ' is-active' : ''), 'aria-hidden': 'true' }),
-                t(def.label))
+                t(def.short))
             }),
             task.pinned
               ? h('span', { className: 'sd-task-flag' }, h(IconPin, { size: 11 }), t('task.pinned'))
@@ -1270,9 +1714,31 @@ window.__ModuleLoader__.load({
             h('span', { className: 'sd-when-main' }, formatRelative(now, task.updatedAt, t)))),
         h('h3', { className: 'sd-task-title' }, title),
         h('div', { className: 'sd-task-foot' },
-          h('span', { className: 'sd-meta-id', title: task.id },
-            h('span', { className: 'sd-meta-id-label' }, t('task.sessionId')),
-            h('span', { className: 'sd-meta-id-value' }, shortTaskId(task.id))),
+          contextPercent === null
+            ? null
+            : h('span', {
+              className: 'sd-task-context',
+              role: 'img',
+              'aria-label': t('task.contextAria', { percent: contextPercent }),
+            },
+            h('svg', {
+              className: 'sd-context-ring',
+              viewBox: '0 0 14 14',
+              width: 14,
+              height: 14,
+              'aria-hidden': 'true',
+              focusable: 'false',
+            },
+            h('circle', { className: 'sd-context-track', cx: 7, cy: 7, r: CONTEXT_RING_RADIUS }),
+            h('circle', {
+              className: 'sd-context-fill',
+              cx: 7,
+              cy: 7,
+              r: CONTEXT_RING_RADIUS,
+              strokeDasharray: `${CONTEXT_RING_CIRCUMFERENCE * contextPercent / 100} ${CONTEXT_RING_CIRCUMFERENCE}`,
+              transform: 'rotate(-90 7 7)',
+            })),
+            h('span', { className: 'sd-context-percent' }, `${contextPercent}%`)),
           h('span', { className: 'sd-card-actions' },
             h(ActionButton, {
               label: t('actions.taskMenu', { title }),
@@ -1343,7 +1809,6 @@ window.__ModuleLoader__.load({
         return h('div', { className: 'sd-root', 'data-dispatch-board': 'true' },
           h('style', null, CSS),
           h('div', { className: 'sd-shell' },
-            h('header', { className: 'sd-hero' }, h(HeroCopy, { t })),
             h('div', { className: 'sd-loading', role: 'status', 'aria-live': 'polite' },
               h('span', { className: 'sd-spinner sd-spinner--lg', 'aria-hidden': 'true' }),
               h('p', { className: 'sd-loading-title' }, t('loading.title')),
@@ -1354,7 +1819,6 @@ window.__ModuleLoader__.load({
         return h('div', { className: 'sd-root', 'data-dispatch-board': 'true' },
           h('style', null, CSS),
           h('div', { className: 'sd-shell' },
-            h('header', { className: 'sd-hero' }, h(HeroCopy, { t })),
             h('div', { className: 'sd-error', role: 'alert' },
               h('span', { className: 'sd-error-mark', 'aria-hidden': 'true' }, '!'),
               h('p', { className: 'sd-error-title' }, t('loading.errorTitle')),
@@ -1383,7 +1847,6 @@ window.__ModuleLoader__.load({
         h('style', null, CSS),
         h('div', { className: 'sd-shell' },
           h('header', { className: 'sd-hero' },
-            h(HeroCopy, { t }),
             h(Overview, { t, summary })),
           h('section', { className: 'sd-section', role: 'region', 'aria-label': t('workspaces.title') },
             h('div', { className: 'sd-section-head' },
@@ -1392,11 +1855,10 @@ window.__ModuleLoader__.load({
                 h('h2', { className: 'sd-h2' }, t('workspaces.title')))),
             workspaceGroupsExist
               ? h('div', { className: 'sd-workspace-grid' },
-                workspaces.map((workspace, index) => h(WorkspaceCard, {
+                workspaces.map(workspace => h(WorkspaceCard, {
                   key: workspace.workspaceId,
                   workspace,
                   tasks: data.byWorkspace.get(workspace.workspaceId) || [],
-                  index,
                   selected: selectedId === workspace.workspaceId,
                   now,
                   onSelect: () => selection.toggle(workspace.workspaceId),
@@ -1448,11 +1910,7 @@ window.__ModuleLoader__.load({
                     useSessionAccess: props.useSessionAccess,
                     t,
                   }))))
-            : null,
-          h('footer', { className: 'sd-footer' },
-            h('div', { className: 'sd-footer-copy' },
-              h('span', null, t('footer.source')),
-              h('span', null, t('footer.statusNote'))))))
+            : null))
     }
 
     /* ----------------------------------------------- in-conversation return */
@@ -1473,8 +1931,19 @@ window.__ModuleLoader__.load({
           className: 'sd-return-btn',
           onClick: () => props.returnToBoard(sessionId),
         },
-        h(IconArrowLeft, { size: 15 }),
-        h('span', null, t('return.label'))))
+        h('span', { className: 'sd-return-icon', 'aria-hidden': 'true' },
+          h('svg', {
+            className: 'sd-return-glyph',
+            viewBox: '0 0 20 20',
+            width: 15,
+            height: 15,
+            'aria-hidden': 'true',
+            focusable: 'false',
+          },
+          h('rect', { className: 'sd-return-bar', x: 3, y: 8.5, width: 3.2, height: 7.5, rx: 1.6 }),
+          h('rect', { className: 'sd-return-bar', x: 8.4, y: 4, width: 3.2, height: 12, rx: 1.6 }),
+          h('rect', { className: 'sd-return-bar', x: 13.8, y: 6.5, width: 3.2, height: 9.5, rx: 1.6 }))),
+        h('span', { className: 'sd-return-label' }, t('return.label'))))
     }
 
     /* ------------------------------------------------------------------ icon */

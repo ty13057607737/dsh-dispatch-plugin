@@ -1,6 +1,6 @@
 {
   "name": "dsh-dispatch-plugin",
-  "version": "1.0.0",
+  "version": "1.12.0",
   "description": "A live dispatch board that brings every DSH workspace and its tasks into one place, with running indicators and one-click access to each conversation.",
   "license": "MIT",
   "author": "ty13057607737",
